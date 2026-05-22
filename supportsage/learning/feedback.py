@@ -119,8 +119,11 @@ def load_feedback(data_dir: str = DEFAULT_DATA_DIR) -> FeedbackDB:
     if not os.path.exists(path):
         return FeedbackDB()
 
-    with open(path) as f:
-        raw = json.load(f)
+    try:
+        with open(path) as f:
+            raw = json.load(f)
+    except (json.JSONDecodeError, Exception):
+        return FeedbackDB()
 
     db = FeedbackDB()
     for r in raw:
