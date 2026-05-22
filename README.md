@@ -19,17 +19,20 @@ cd supportsage && pip install -e .
 
 ## Features
 
-| Feature | CLI | Web Demo | GUI | Cura Plugin |
-|---------|:---:|:--------:|:---:|:-----------:|
-| Overhang analysis | ✅ | ✅ | ✅ | ✅ |
-| Tree support generation | ✅ | ✅ | ✅ | via CLI |
-| Material savings estimate | ✅ | ✅ | ✅ | ✅ |
-| Interactive 3D viewer | ❌ | ✅ | ✅ | ❌ |
-| One-click optimize | ❌ | ❌ | ✅ | ✅ |
-| Batch processing | ✅ | ❌ | ❌ | ❌ |
-| JSON export | ✅ | ❌ | ✅ | ✅ |
-| **FilamentDB integration** | ✅ | ✅ | ✅ | ❌ |
-| **Print inspection** | ✅ | ✅ | ✅ | ❌ |
+| Feature | CLI | Web Demo | GUI | Cura Plugin | Prusa Plugin | Orca Config |
+|---------|:---:|:--------:|:---:|:-----------:|:------------:|:----------:|
+| Overhang analysis | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Tree support generation | ✅ | ✅ | ✅ | via CLI | ✅ | ✅ |
+| Material savings estimate | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Interactive 3D viewer | ❌ | ✅ | ✅ | ❌ | ❌ | ❌ |
+| One-click optimize | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ |
+| Batch processing | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| JSON export | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ |
+| **FilamentDB integration** | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ |
+| **Print inspection (Printsight)** | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ |
+| **Multi-material interface** | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| **GCode preflight** | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| **Printability score** | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
 
 ## Quick Start
 
@@ -156,6 +159,9 @@ A pure client-side version: drag an STL, see color-coded overhangs, rotate/zoom,
 supportsage analyze model.stl          Analyze overhangs
 supportsage analyze model.stl --filament "PLA"   + filament recommendations
 supportsage tree model.stl -o out.stl  Generate tree supports
+supportsage tree --dual-material model.stl  + soluble interface layer (v0.3)
+supportsage preflight model.gcode      Pre-print GCode risk analysis (v0.5)
+supportsage precheck model.stl         Pre-slicing printability check (v0.5)
 supportsage tree model.stl --filament "..." --inspect photo.jpg   full pipeline
 supportsage optimize model.stl -o...   Generate pillar supports
 supportsage export model.stl -f...     Export support strategy

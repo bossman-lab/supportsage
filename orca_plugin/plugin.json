@@ -1,0 +1,11 @@
+{
+    "name": "SupportSage for Orca Slicer",
+    "version": "0.5.0",
+    "description": "Import SupportSage-optimized support strategies directly into Orca Slicer",
+    "author": "bossman-lab",
+    "url": "https://github.com/bossman-lab/supportsage",
+    "config_files": [
+        "supportsage_process_config.json"
+    ],
+    "install_instructions": "Copy .json files to Orca Slicer's config directory, then restart Orca"
+}

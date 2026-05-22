@@ -17,6 +17,12 @@ from . import __version__
 from .analyzer import full_analysis
 from .optimizer import generate_support_strategy, generate_support_geometry
 from .tree_supports import add_tree_parser, tree_command
+from .gcode_preflight import (
+    analyze_gcode,
+    compute_printability_score,
+    format_preflight_report,
+    analyze_stl_preprint,
+)
 
 
 def _print_filament_info(filament_arg: str) -> None:
@@ -145,6 +151,36 @@ Examples:
     # tree
     tree_parser = add_tree_parser(subparsers)
 
+    # preflight — GCode pre-print analysis (v0.5)
+    preflight_parser = subparsers.add_parser(
+        "preflight", help="Analyze GCode for printability risks before printing"
+    )
+    preflight_parser.add_argument("gcode", type=str, help="Path to GCode file")
+    preflight_parser.add_argument(
+        "--json", action="store_true", help="Output as JSON"
+    )
+    preflight_parser.add_argument(
+        "--max-bridge", type=float, default=15.0,
+        help="Max safe bridge length in mm (default: 15)"
+    )
+    preflight_parser.add_argument(
+        "--max-overhang", type=float, default=60.0,
+        help="Max safe overhang angle in degrees (default: 60)"
+    )
+
+    # precheck — STL printability analysis (v0.5)
+    precheck_parser = subparsers.add_parser(
+        "precheck", help="Check STL printability without slicing"
+    )
+    precheck_parser.add_argument("model", type=str, help="Path to STL file")
+    precheck_parser.add_argument(
+        "--angle", type=float, default=45.0,
+        help="Overhang angle threshold (default: 45)"
+    )
+    precheck_parser.add_argument(
+        "--json", action="store_true", help="Output as JSON"
+    )
+
     args = parser.parse_args()
 
     if args.command == "analyze":
@@ -155,6 +191,10 @@ Examples:
         _cmd_export(args)
     elif args.command == "tree":
         tree_command(args)
+    elif args.command == "preflight":
+        _cmd_preflight(args)
+    elif args.command == "precheck":
+        _cmd_precheck(args)
     else:
         parser.print_help()
         sys.exit(1)
@@ -272,6 +312,88 @@ def _cmd_export(args):
         print(f"✅ Exported to {args.output}")
     else:
         print(output)
+
+
+def _cmd_preflight(args):
+    """Handle 'supportsage preflight' command."""
+    try:
+        analysis = analyze_gcode(
+            args.gcode,
+            max_bridge_length=args.max_bridge,
+            max_overhang_angle=args.max_overhang,
+        )
+        score, subscores = compute_printability_score(analysis)
+    except Exception as e:
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(1)
+
+    if args.json:
+        import json as _json
+        print(_json.dumps({
+            "score": score,
+            "subscores": subscores,
+            "bridges": len(analysis.risky_bridges),
+            "overhangs": len(analysis.risky_overhangs),
+            "travels": len(analysis.risky_travels),
+            "retractions": len(analysis.retractions),
+            "print_time_min": round(analysis.print_time_estimate_min, 1),
+        }, indent=2))
+        return
+
+    report = format_preflight_report(analysis, score, subscores)
+    print(report)
+
+
+def _cmd_precheck(args):
+    """Handle 'supportsage precheck' command."""
+    try:
+        result = analyze_stl_preprint(args.model, args.angle)
+    except Exception as e:
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(1)
+
+    if "error" in result:
+        print(f"Error: {result['error']}")
+        sys.exit(1)
+
+    if args.json:
+        import json as _json
+        print(_json.dumps(result, indent=2))
+        return
+
+    stats = result["mesh_stats"]
+    oh = result["overhangs"]
+
+    print(f"\n{'='*55}")
+    print(f"  🖨️  SupportSage Printability Check")
+    print(f"  {args.model}")
+    print(f"{'='*55}")
+
+    print(f"\n  📐 Mesh: {stats['vertices']:,} verts | {stats['faces']:,} faces")
+    print(f"     Volume: {stats['volume_mm3']:.0f} mm³")
+
+    print(f"\n  ⛰️  Overhang Distribution (threshold: {args.angle}°):")
+    print(f"     🔴 Critical:    {oh['critical']}")
+    print(f"     🟠 Moderate:    {oh['moderate']}")
+    print(f"     🟡 Borderline:  {oh['borderline']}")
+    print(f"     🟢 Safe:        {oh['safe']}")
+    print(f"     🏝️  Islands:      {oh['islands']}")
+
+    print(f"\n  📏 Min feature size: ~{result['min_feature_size_mm']:.1f} mm")
+
+    score = result["printability_score"]
+    grade = "🟢 Excellent" if score >= 85 else \
+            "🟡 Good" if score >= 65 else \
+            "🟠 Fair" if score >= 45 else \
+            "🔴 Poor"
+    print(f"\n  🖨️  Printability Score: {score}/100 — {grade}")
+
+    if result["concerns"]:
+        print(f"\n  ⚠️  Concerns:")
+        for c in result["concerns"]:
+            print(f"     • {c}")
+
+    print(f"\n  💡 {result['suggestion']}\n")
 
 
 if __name__ == "__main__":

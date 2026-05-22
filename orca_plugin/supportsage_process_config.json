@@ -1,0 +1,40 @@
+{
+    "name": "SupportSage Strategy — Tree (balanced)",
+    "version": "0.5.0",
+    "inherits": "0.20mm Standard @MyTool",
+    "overrides": {
+        "support_type": {
+            "default_value": "tree(auto)"
+        },
+        "support_style": {
+            "default_value": "tree_hybrid"
+        },
+        "support_threshold_angle": {
+            "default_value": 50
+        },
+        "support_interface_top_layers": {
+            "default_value": 3
+        },
+        "support_interface_bottom_layers": {
+            "default_value": 3
+        },
+        "support_interface_pattern": {
+            "default_value": "rectilinear"
+        },
+        "support_interface_density": {
+            "default_value": "85"
+        },
+        "support_base_density": {
+            "default_value": "15"
+        },
+        "support_critical_angle": {
+            "default_value": 30
+        },
+        "support_max_bridge_length": {
+            "default_value": 10
+        },
+        "support_multi_material": {
+            "default_value": false
+        }
+    }
+}

@@ -342,6 +342,9 @@ def generate_tree_supports(
     angle_threshold: float = 45.0,
     density: str = "balanced",
     output_path: str = "tree_supports.stl",
+    dual_material: bool = False,
+    interface_thickness: float = 0.3,
+    interface_filament: str = "PVA",
 ) -> str:
     """
     Full pipeline: analyze STL → generate tree supports → export STL.
@@ -405,6 +408,45 @@ def generate_tree_supports(
     # Stats
     print(f"  Generated {total_points} branches -> {len(result.vertices)} vertices")
     print(f"  ✅ Output: {output_path}")
+
+    # Step 6: Dual-material interface layer (v0.3)
+    if dual_material:
+        try:
+            from .interface import generate_interface_mesh, export_interface_3mf
+
+            mesh = analyzer.load_stl(mesh_path)
+            severity = analyzer.classify_overhang_severity(mesh, overhang_mask)
+
+            # Build island severity map
+            island_severity_map = {}
+            for i, island in enumerate(islands):
+                n_critical = int(severity["critical"][island].sum())
+                n_moderate = int(severity["moderate"][island].sum())
+                if n_critical > 0:
+                    island_severity_map[i] = "critical"
+                elif n_moderate > 0:
+                    island_severity_map[i] = "moderate"
+                else:
+                    island_severity_map[i] = "borderline"
+
+            interface_mesh = generate_interface_mesh(
+                result, mesh, islands, severity,
+                island_severity_map, thickness=interface_thickness,
+            )
+
+            if len(interface_mesh.vertices) > 0:
+                body_path, interface_path = export_interface_3mf(
+                    result, interface_mesh, output_path,
+                    body_material="PLA",
+                    interface_material=interface_filament,
+                )
+                print(f"  🧪 Interface layer ({interface_filament}): {interface_path}")
+                print(f"  🧪 Support body (PLA): {body_path}")
+                print(f"  💡 Use dual-extrusion or AMS with {interface_filament} for zero-scar support removal")
+            else:
+                print("  ⚠️  No interface geometry generated — model may not have support contact points")
+        except ImportError:
+            print("  ⚠️  Interface module not available (interface.py missing)")
 
     return output_path
 
@@ -524,6 +566,18 @@ def add_tree_parser(subparsers):
         "--inspect", type=str, default=None,
         help="Path to a JPEG/PNG photo of the print for quality analysis (requires printsight)"
     )
+    parser.add_argument(
+        "--dual-material", action="store_true",
+        help="Generate soluble interface layer (PVA/HIPS) between support and model (v0.3)"
+    )
+    parser.add_argument(
+        "--interface-thickness", type=float, default=0.3,
+        help="Interface layer thickness in mm (default: 0.3)"
+    )
+    parser.add_argument(
+        "--interface-filament", type=str, default="PVA",
+        help="Interface filament material name (default: PVA)"
+    )
     return parser
 
 
@@ -540,6 +594,9 @@ def tree_command(args):
         args.angle,
         args.strategy,
         args.output,
+        dual_material=args.dual_material,
+        interface_thickness=args.interface_thickness,
+        interface_filament=args.interface_filament,
     )
 
     if args.filament:
