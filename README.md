@@ -7,10 +7,9 @@ Stop guessing. Stop wasting filament. Stop sanding support scars.
 SupportSage analyzes your STL model and generates **intelligent, geometry-aware support structures** that use 30-50% less material, reduce print time, and leave smoother surfaces.
 
 ```bash
-# 🎯 One-command install (all 3 tools)
-bash <(curl -sL https://raw.githubusercontent.com/bossman-lab/supportsage/main/scripts/install_3d_tools.sh)
+# 🎯 pip install (coming to PyPI — see below)
+# For now, install from source:
 
-# Or from source
 git clone https://github.com/bossman-lab/supportsage
 cd supportsage && pip install -e .
 ```
