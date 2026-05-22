@@ -23,6 +23,9 @@ from .gcode_preflight import (
     format_preflight_report,
     analyze_stl_preprint,
 )
+from .learning.feedback import record_feedback, print_feedback_summary, hash_model, SupportConfig
+from .learning.profile import ProfileManager
+from .learning.optimizer import StrategyOptimizer, analyze_model_for_learning
 
 
 def _print_filament_info(filament_arg: str) -> None:
@@ -181,6 +184,40 @@ Examples:
         "--json", action="store_true", help="Output as JSON"
     )
 
+    # learn — AI learning engine (v0.6)
+    learn_parser = subparsers.add_parser(
+        "learn", help="AI Learning Engine — improve strategies from print outcomes"
+    )
+    learn_sub = learn_parser.add_subparsers(dest="learn_cmd")
+
+    # learn feedback
+    fb_parser = learn_sub.add_parser("feedback", help="Record a print outcome")
+    fb_parser.add_argument("model", type=str, help="Path to STL file that was printed")
+    fb_parser.add_argument("--score", type=float, required=True, help="Quality score 0-100 (from Printsight or manual)")
+    fb_parser.add_argument("--printer", type=str, default="unknown", help="Printer name/profile")
+    fb_parser.add_argument("--material", type=str, default="PLA", help="Material used")
+    fb_parser.add_argument("--rating", type=int, default=0, help="User rating 1-5 (optional)")
+    fb_parser.add_argument("--strategy", type=str, default="balanced", choices=["light", "balanced", "heavy"])
+    fb_parser.add_argument("--support-type", type=str, default="tree", choices=["tree", "pillar"])
+    fb_parser.add_argument("--duration", type=float, default=0.0, help="Print duration in minutes")
+    fb_parser.add_argument("--notes", type=str, default="", help="Optional notes")
+
+    # learn report
+    lr_parser = learn_sub.add_parser("report", help="Show learned parameters and statistics")
+    lr_parser.add_argument("--printer", type=str, default="", help="Filter by printer")
+    lr_parser.add_argument("--material", type=str, default="", help="Filter by material")
+
+    # learn suggest
+    ls_parser = learn_sub.add_parser("suggest", help="Get config suggestion for a model")
+    ls_parser.add_argument("model", type=str, help="Path to STL file")
+    ls_parser.add_argument("--printer", type=str, default="", help="Printer name/profile")
+    ls_parser.add_argument("--material", type=str, default="", help="Material")
+
+    # learn profiles
+    lp_parser = learn_sub.add_parser("profiles", help="Manage printer and material profiles")
+    lp_parser.add_argument("--printer", type=str, default=None, help="Show specific printer profile")
+    lp_parser.add_argument("--material", type=str, default=None, help="Show specific material profile")
+
     args = parser.parse_args()
 
     if args.command == "analyze":
@@ -195,6 +232,8 @@ Examples:
         _cmd_preflight(args)
     elif args.command == "precheck":
         _cmd_precheck(args)
+    elif args.command == "learn":
+        _cmd_learn(args)
     else:
         parser.print_help()
         sys.exit(1)
@@ -394,6 +433,123 @@ def _cmd_precheck(args):
             print(f"     • {c}")
 
     print(f"\n  💡 {result['suggestion']}\n")
+
+
+def _cmd_learn(args):
+    """Handle 'supportsage learn' subcommands."""
+    if not hasattr(args, 'learn_cmd') or not args.learn_cmd:
+        print("Usage: supportsage learn {feedback|report|suggest|profiles}")
+        print("  supportsage learn feedback model.stl --score 85 --printer bambu_x1c --material PLA")
+        print("  supportsage learn report")
+        print("  supportsage learn suggest model.stl --printer bambu_x1c")
+        print("  supportsage learn profiles")
+        return
+
+    if args.learn_cmd == "feedback":
+        _cmd_learn_feedback(args)
+    elif args.learn_cmd == "report":
+        _cmd_learn_report(args)
+    elif args.learn_cmd == "suggest":
+        _cmd_learn_suggest(args)
+    elif args.learn_cmd == "profiles":
+        _cmd_learn_profiles(args)
+
+
+def _cmd_learn_feedback(args):
+    """Record a print outcome."""
+    config = SupportConfig(
+        strategy=args.strategy,
+        support_type=args.support_type,
+    )
+    record = record_feedback(
+        mesh_path=args.model,
+        quality_score=args.score,
+        support_config=config,
+        printer=args.printer,
+        material=args.material,
+        user_rating=args.rating,
+        duration_min=args.duration,
+        notes=args.notes,
+    )
+    model_hash = hash_model(args.model)
+    print(f"\n  ✅ Print outcome recorded")
+    print(f"  Model:    {record.model_name}")
+    print(f"  Hash:     {model_hash}")
+    print(f"  Score:    {record.quality_score:.0f}/100")
+    print(f"  Printer:  {record.printer}")
+    print(f"  Material: {record.material}")
+
+    # Show updated learning stats
+    opt = StrategyOptimizer()
+    learned = opt.learn(args.printer, args.material)
+    print(f"\n  📈 Learning confidence: {learned.confidence:.0%}")
+    if learned.confidence >= 0.3:
+        print(f"  💡 Run 'supportsage learn report' for full stats")
+    print()
+
+
+def _cmd_learn_report(args):
+    """Show learning report."""
+    opt = StrategyOptimizer()
+    report = opt.report(args.printer, args.material)
+    print(report)
+
+    # Also show feedback summary
+    summary = print_feedback_summary(opt.data_dir)
+    print(summary)
+
+
+def _cmd_learn_suggest(args):
+    """Get config suggestion for a model."""
+    result = analyze_model_for_learning(
+        args.model, args.printer, args.material,
+    )
+
+    print(f"\n  💡 SupportSage Suggestion")
+    print(f"  {'=' * 40}")
+    print(f"  Model: {result['model']}")
+    print(f"  Confidence: {result['learning']['confidence']:.0%}")
+    print(f"  Feedback records: {result['learning']['total_feedback_records']}")
+
+    cfg = result["suggested_config"]
+    print(f"\n  📋 Recommended Config:")
+    print(f"     Strategy:         {cfg['strategy']}")
+    print(f"     Support type:     {cfg['support_type']}")
+    print(f"     Angle threshold:  {cfg['angle_threshold']:.0f}°")
+    print(f"     Branch radius:    {cfg['branch_radius']:.1f}mm")
+    print(f"     Merge distance:   {cfg['merge_distance']:.1f}mm")
+
+    if result["learning"]["confidence"] < 0.3:
+        print(f"\n  ⚠️  Low confidence — more feedback needed")
+    print()
+
+
+def _cmd_learn_profiles(args):
+    """Show available printer and material profiles."""
+    pm = ProfileManager()
+    print(pm.list_printers())
+    print(pm.list_materials())
+
+    if args.printer:
+        p = pm.get_printer(args.printer)
+        if p:
+            print(f"\n  📋 Printer: {p.name} ({p.model})")
+            print(f"     Nozzle: {p.nozzle_diameter}mm")
+            print(f"     Build volume: {p.build_volume[0]}×{p.build_volume[1]}×{p.build_volume[2]}mm")
+            print(f"     Max bridge: {p.max_bridge_length}mm")
+            if p.calibrated_params:
+                print(f"     Calibrated: {p.calibrated_params}")
+        else:
+            print(f"  ❌ Printer '{args.printer}' not found")
+    if args.material:
+        m = pm.get_material(args.material)
+        if m:
+            print(f"\n  🧵 Material: {m.name} ({m.brand})")
+            print(f"     Type: {m.type}")
+            print(f"     Nozzle: {m.nozzle_temp_c}°C / Bed: {m.bed_temp_c}°C")
+        else:
+            print(f"  ❌ Material '{args.material}' not found")
+    print()
 
 
 if __name__ == "__main__":
