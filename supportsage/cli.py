@@ -9,12 +9,15 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
+import subprocess
 import sys
 from pathlib import Path
 
 from . import __version__
 from .analyzer import full_analysis
+from .config import load_config
 from .optimizer import generate_support_strategy, generate_support_geometry
 from .tree_supports import add_tree_parser, tree_command
 from .gcode_preflight import (
@@ -218,6 +221,53 @@ Examples:
     lp_parser.add_argument("--printer", type=str, default=None, help="Show specific printer profile")
     lp_parser.add_argument("--material", type=str, default=None, help="Show specific material profile")
 
+    # inspect — delegate to Printsight
+    inspect_parser = subparsers.add_parser(
+        "inspect", help="Inspect print quality from a photo (requires printsight)"
+    )
+    inspect_parser.add_argument("image", type=str, help="Path to the 3D print photo")
+    inspect_parser.add_argument(
+        "-a", "--annotate", action="store_true", help="Save annotated image with defect markings"
+    )
+    inspect_parser.add_argument(
+        "--json", action="store_true", help="Output as JSON"
+    )
+
+    # filament — delegate to FilamentDB
+    filament_parser = subparsers.add_parser(
+        "filament", help="Search, recommend, or compare filaments (requires filamentdb)"
+    )
+    filament_sub = filament_parser.add_subparsers(dest="filament_cmd")
+
+    # filament search
+    fs_parser = filament_sub.add_parser("search", help="Search filaments")
+    fs_parser.add_argument("query", type=str, help="Search query (brand, model, or type)")
+    fs_parser.add_argument("--limit", type=int, default=10, help="Max results")
+    fs_parser.add_argument("--json", action="store_true", help="Output as JSON")
+
+    # filament recommend
+    fr_parser = filament_sub.add_parser("recommend", help="Get recommended settings")
+    fr_parser.add_argument("--brand", "-b", type=str, help="Brand name")
+    fr_parser.add_argument("--model", "-m", type=str, help="Model name")
+    fr_parser.add_argument("--type", "-t", type=str, dest="material_type", help="Material type")
+    fr_parser.add_argument("--json", action="store_true", help="Output as JSON")
+
+    # filament compare
+    fc_parser = filament_sub.add_parser("compare", help="Compare two filaments")
+    fc_parser.add_argument("a", type=str, help="First filament")
+    fc_parser.add_argument("b", type=str, help="Second filament")
+    fc_parser.add_argument("--json", action="store_true", help="Output as JSON")
+
+    # filament alternatives
+    fa_parser = filament_sub.add_parser("alternatives", help="Find alternative filaments")
+    fa_parser.add_argument("type", type=str, help="Material type (e.g. PLA, PETG)")
+    fa_parser.add_argument("--exclude", type=str, help="Brand to exclude")
+    fa_parser.add_argument("--json", action="store_true", help="Output as JSON")
+
+    # filament list
+    fl_parser = filament_sub.add_parser("list", help="List brands or types")
+    fl_parser.add_argument("what", choices=["brands", "types"], help="What to list")
+
     args = parser.parse_args()
 
     if args.command == "analyze":
@@ -234,6 +284,10 @@ Examples:
         _cmd_precheck(args)
     elif args.command == "learn":
         _cmd_learn(args)
+    elif args.command == "inspect":
+        _cmd_inspect(args)
+    elif args.command == "filament":
+        _cmd_filament(args)
     else:
         parser.print_help()
         sys.exit(1)
@@ -550,6 +604,97 @@ def _cmd_learn_profiles(args):
         else:
             print(f"  ❌ Material '{args.material}' not found")
     print()
+
+
+def _check_dependency(package: str) -> bool:
+    """Check if a Python package is installed."""
+    return importlib.util.find_spec(package) is not None
+
+
+def _delegate_to(package: str, module: str, args: list[str]) -> int:
+    """Run a subprocess delegating to another CLI tool."""
+    cmd = [sys.executable, "-m", module, *args]
+    result = subprocess.run(cmd)
+    return result.returncode
+
+
+def _cmd_inspect(args) -> None:
+    """Delegate to printsight CLI."""
+    config = load_config()
+    cfg_annotate = config.get("printsight", {}).get("annotate_default", False)
+
+    if not _check_dependency("printsight"):
+        print(
+            "❌ Printsight not installed.\n"
+            "   Install with: pip install supportsage[inspect]  or  pip install printsight",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    # Build printsight args
+    ps_args = [args.image, "--json"]
+
+    # If annotate is set (either via flag, config, or explicitly on/off)
+    if args.annotate:
+        ps_args.append("--annotate")
+    elif cfg_annotate:
+        ps_args.append("--annotate")
+
+    sys.exit(_delegate_to("printsight", "printsight.cli", ps_args))
+
+
+def _cmd_filament(args) -> None:
+    """Delegate to filamentdb CLI."""
+    if not _check_dependency("filamentdb"):
+        print(
+            "❌ FilamentDB not installed.\n"
+            "   Install with: pip install supportsage[filament]  or  pip install filamentdb",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    if not hasattr(args, "filament_cmd") or not args.filament_cmd:
+        print("Usage: supportsage filament {search|recommend|compare|alternatives|list}")
+        print("  supportsage filament search PLA")
+        print("  supportsage filament recommend --brand 'Bambu Lab' --model 'PLA Basic'")
+        print("  supportsage filament compare 'A' 'B'")
+        print("  supportsage filament alternatives PETG")
+        print("  supportsage filament list brands")
+        return
+
+    # Map supportsage args → filamentdb args
+    subcmd = args.filament_cmd
+    fb_args = [subcmd]
+
+    if subcmd == "search":
+        fb_args.append(args.query)
+        if args.limit != 10:
+            fb_args.extend(["--limit", str(args.limit)])
+        if args.json:
+            fb_args.append("--json")
+    elif subcmd == "recommend":
+        if args.brand:
+            fb_args.extend(["--brand", args.brand])
+        if args.model:
+            fb_args.extend(["--model", args.model])
+        if args.material_type:
+            fb_args.extend(["--type", args.material_type])
+        if args.json:
+            fb_args.append("--json")
+    elif subcmd == "compare":
+        fb_args.extend([args.a, args.b])
+        if args.json:
+            fb_args.append("--json")
+    elif subcmd == "alternatives":
+        fb_args.append(args.type)
+        if args.exclude:
+            fb_args.extend(["--exclude", args.exclude])
+        if args.json:
+            fb_args.append("--json")
+    elif subcmd == "list":
+        fb_args.append(args.what)
+
+    sys.exit(_delegate_to("filamentdb", "filamentdb.cli", fb_args))
 
 
 if __name__ == "__main__":

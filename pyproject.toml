@@ -15,6 +15,11 @@ dependencies = [
     "numpy>=1.24",
 ]
 
+[project.optional-dependencies]
+inspect = ["printsight"]
+filament = ["filamentdb"]
+all = ["printsight", "filamentdb"]
+
 [project.scripts]
 supportsage = "supportsage.cli:main"
 supportsage-gui = "supportsage.gui_server:main"
