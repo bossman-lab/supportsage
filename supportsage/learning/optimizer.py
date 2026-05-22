@@ -110,26 +110,43 @@ class StrategyOptimizer:
             params.confidence = 0.1
             return params
 
-        # Compute quality-weighted average of configs
+        # Compute quality-weighted average of observed config targets.
         total_weight = sum(r.quality_score for r in candidates if r.quality_score > 0)
         if total_weight == 0:
             params.confidence = 0.2
             return params
 
-        # Weighted angle adjustment
+        defaults = LearnedParams.defaults()
+        density_map = {"light": 0.5, "balanced": 1.0, "heavy": 1.5}
+        observed = {
+            "critical_angle": 0.0,
+            "moderate_angle": 0.0,
+            "borderline_angle": 0.0,
+            "critical_density": 0.0,
+            "moderate_density": 0.0,
+            "borderline_density": 0.0,
+        }
+
         for r in candidates:
+            if r.quality_score <= 0:
+                continue
             w = r.quality_score / total_weight
             cfg = r.support_config
-            params.critical_angle += (cfg.angle_threshold * 2.5 - params.critical_angle) * w * 0.1
-            params.moderate_angle += (cfg.angle_threshold * 1.5 - params.moderate_angle) * w * 0.1
+            target_density = density_map.get(cfg.strategy, 1.0)
 
-        # Weighted density adjustment
-        density_map = {"light": 0.5, "balanced": 1.0, "heavy": 1.5}
-        for r in candidates:
-            w = r.quality_score / total_weight
-            target_density = density_map.get(r.support_config.strategy, 1.0)
-            params.critical_density += (target_density - params.critical_density) * w * 0.05
-            params.moderate_density += (target_density * 0.7 - params.moderate_density) * w * 0.05
+            observed["critical_angle"] += cfg.angle_threshold * 2.5 * w
+            observed["moderate_angle"] += cfg.angle_threshold * 1.5 * w
+            observed["borderline_angle"] += cfg.angle_threshold * w
+            observed["critical_density"] += target_density * w
+            observed["moderate_density"] += target_density * 0.7 * w
+            observed["borderline_density"] += target_density * 0.4 * w
+
+        # Confidence increases with data volume and controls how far learned
+        # values move from defaults toward the weighted observations.
+        params.confidence = min(1.0, len(candidates) / 20.0)
+        for key, weighted_avg in observed.items():
+            default = getattr(defaults, key)
+            setattr(params, key, params.confidence * weighted_avg + (1 - params.confidence) * default)
 
         # Check if high-quality prints prefer tree vs pillar
         high_quality = [r for r in candidates if r.quality_score >= 80]
@@ -146,9 +163,6 @@ class StrategyOptimizer:
                 params.branch_radius_moderate = cal["branch_radius"] * 0.7
             if "merge_distance" in cal:
                 params.merge_distance = cal["merge_distance"]
-
-        # Confidence increases with data volume
-        params.confidence = min(1.0, len(candidates) / 20.0)
 
         return params
 

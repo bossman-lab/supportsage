@@ -288,6 +288,46 @@ class TestRecordFeedback:
         loaded = load_feedback(tmp_data_dir)
         assert loaded.count() == 3
 
+    def test_record_clamps_negative_quality(self, tmp_data_dir):
+        """quality_score below 0 should be clamped to 0."""
+        with patch("supportsage.learning.feedback.hash_model", return_value="clampneg"):
+            record = record_feedback(
+                mesh_path="model.stl",
+                quality_score=-50.0,
+                data_dir=tmp_data_dir,
+            )
+        assert record.quality_score == 0.0
+
+    def test_record_clamps_over_100_quality(self, tmp_data_dir):
+        """quality_score above 100 should be clamped to 100."""
+        with patch("supportsage.learning.feedback.hash_model", return_value="clampovr"):
+            record = record_feedback(
+                mesh_path="model.stl",
+                quality_score=150.0,
+                data_dir=tmp_data_dir,
+            )
+        assert record.quality_score == 100.0
+
+    def test_record_clamps_boundary_low(self, tmp_data_dir):
+        """quality_score of 0 should stay 0 (boundary)."""
+        with patch("supportsage.learning.feedback.hash_model", return_value="clampbdl"):
+            record = record_feedback(
+                mesh_path="model.stl",
+                quality_score=0.0,
+                data_dir=tmp_data_dir,
+            )
+        assert record.quality_score == 0.0
+
+    def test_record_clamps_boundary_high(self, tmp_data_dir):
+        """quality_score of 100 should stay 100 (boundary)."""
+        with patch("supportsage.learning.feedback.hash_model", return_value="clampbdh"):
+            record = record_feedback(
+                mesh_path="model.stl",
+                quality_score=100.0,
+                data_dir=tmp_data_dir,
+            )
+        assert record.quality_score == 100.0
+
 
 # ─── best_config_for ─────────────────────────────────────────────
 

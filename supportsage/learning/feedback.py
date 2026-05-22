@@ -109,8 +109,11 @@ def hash_model(mesh_path: str) -> str:
         return hashlib.sha256(sig.encode()).hexdigest()[:16]
     except Exception:
         # Fallback: file hash
+        digest = hashlib.sha256()
         with open(mesh_path, "rb") as f:
-            return hashlib.sha256(f.read(65536)).hexdigest()[:16]
+            for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                digest.update(chunk)
+        return digest.hexdigest()[:16]
 
 
 def load_feedback(data_dir: str = DEFAULT_DATA_DIR) -> FeedbackDB:
@@ -168,6 +171,7 @@ def record_feedback(
     """
     db = load_feedback(data_dir)
     model_hash = hash_model(mesh_path)
+    quality_score = max(0.0, min(100.0, quality_score))
 
     record = PrintFeedback(
         model_hash=model_hash,

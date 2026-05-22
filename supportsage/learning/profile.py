@@ -73,8 +73,11 @@ def load_printers(data_dir: str = DEFAULT_DATA_DIR) -> Dict[str, PrinterProfile]
     path = os.path.join(data_dir, PRINTERS_FILE)
     if not os.path.exists(path):
         return {}
-    with open(path) as f:
-        raw = json.load(f)
+    try:
+        with open(path) as f:
+            raw = json.load(f)
+    except json.JSONDecodeError:
+        return {}
     return {k: PrinterProfile(**v) for k, v in raw.items()}
 
 
@@ -91,8 +94,11 @@ def load_materials(data_dir: str = DEFAULT_DATA_DIR) -> Dict[str, MaterialProfil
     path = os.path.join(data_dir, MATERIALS_FILE)
     if not os.path.exists(path):
         return {}
-    with open(path) as f:
-        raw = json.load(f)
+    try:
+        with open(path) as f:
+            raw = json.load(f)
+    except json.JSONDecodeError:
+        return {}
     return {k: MaterialProfile(**v) for k, v in raw.items()}
 
 
@@ -252,11 +258,14 @@ class ProfileManager:
 
     def calibrate_from_feedback(self, printer_name: str, material_name: str, quality_score: float, config: dict):
         """Update a printer's calibrated params based on feedback."""
+        if quality_score < 50:
+            return
+
         printer = self.get_printer(printer_name)
         if not printer:
             return
 
-        alpha = 0.3  # learning rate — smooths updates
+        alpha = 0.3 * (quality_score / 100.0)  # learning rate scaled by print quality
         for key, value in config.items():
             if isinstance(value, (int, float)):
                 old = printer.calibrated_params.get(key, value)

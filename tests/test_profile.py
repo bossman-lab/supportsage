@@ -162,6 +162,24 @@ class TestProfileIO:
         assert data["pla"]["type"] == "PLA"
         assert data["pla"]["nozzle_temp_c"] == 215
 
+    def test_load_printers_corrupted_json(self, tmp_data_dir):
+        """Corrupted printers.json should return empty dict, not crash."""
+        path = os.path.join(tmp_data_dir, PRINTERS_FILE)
+        os.makedirs(tmp_data_dir, exist_ok=True)
+        with open(path, "w") as f:
+            f.write("{invalid json garbage}")
+        result = load_printers(tmp_data_dir)
+        assert result == {}
+
+    def test_load_materials_corrupted_json(self, tmp_data_dir):
+        """Corrupted materials.json should return empty dict, not crash."""
+        path = os.path.join(tmp_data_dir, MATERIALS_FILE)
+        os.makedirs(tmp_data_dir, exist_ok=True)
+        with open(path, "w") as f:
+            f.write("{invalid json garbage}")
+        result = load_materials(tmp_data_dir)
+        assert result == {}
+
 
 # ─── ProfileManager ──────────────────────────────────────────────
 
@@ -247,6 +265,37 @@ class TestProfileManager:
         # Should not crash
         pm.calibrate_from_feedback("nonexistent_printer", "PLA", 90.0, {"branch_radius": 0.8})
 
+    def test_calibrate_skips_low_quality(self, tmp_data_dir):
+        """quality_score < 50 should skip the update entirely."""
+        pm = ProfileManager(data_dir=tmp_data_dir)
+
+        # First calibrate with high quality to set a value
+        pm.calibrate_from_feedback("bambu_x1c", "PLA", 90.0, {"branch_radius": 0.8})
+        val_before = pm.get_printer("bambu_x1c").calibrated_params["branch_radius"]
+        assert val_before == pytest.approx(0.8)
+
+        # Then try with low quality — should be skipped
+        pm.calibrate_from_feedback("bambu_x1c", "PLA", 20.0, {"branch_radius": 2.0})
+        val_after = pm.get_printer("bambu_x1c").calibrated_params["branch_radius"]
+        assert val_after == pytest.approx(0.8)  # unchanged
+
+    def test_calibrate_zero_quality_skipped(self, tmp_data_dir):
+        """quality_score of 0 should be skipped (0 < 50)."""
+        pm = ProfileManager(data_dir=tmp_data_dir)
+        pm.calibrate_from_feedback("bambu_x1c", "PLA", 90.0, {"branch_radius": 0.8})
+
+        pm.calibrate_from_feedback("bambu_x1c", "PLA", 0.0, {"branch_radius": 2.0})
+        val = pm.get_printer("bambu_x1c").calibrated_params["branch_radius"]
+        assert val == pytest.approx(0.8)  # unchanged
+
+    def test_calibrate_boundary_quality_50(self, tmp_data_dir):
+        """quality_score of exactly 50 should NOT be skipped (50 is not < 50)."""
+        pm = ProfileManager(data_dir=tmp_data_dir)
+        pm.calibrate_from_feedback("bambu_x1c", "PLA", 50.0, {"branch_radius": 1.5})
+        val = pm.get_printer("bambu_x1c").calibrated_params["branch_radius"]
+        # Should have been applied (with alpha = 0.3 * 0.5 = 0.15)
+        assert val == pytest.approx(1.5)
+
     def test_calibrate_with_ema(self, tmp_data_dir):
         """Verify exponential moving average works."""
         pm = ProfileManager(data_dir=tmp_data_dir)
@@ -254,11 +303,11 @@ class TestProfileManager:
         pm.calibrate_from_feedback("bambu_x1c", "PLA", 90.0, {"branch_radius": 0.8})
         first_val = pm.get_printer("bambu_x1c").calibrated_params["branch_radius"]
         assert first_val == pytest.approx(0.8)
-        # Second update: ema with alpha=0.3
-        # new_val = old * 0.7 + new * 0.3 = 0.8 * 0.7 + 1.2 * 0.3 = 0.56 + 0.36 = 0.92
+        # Second update: ema with alpha=0.3 * (quality_score / 100) = 0.3 * 0.95 = 0.285
+        # new_val = old * (1-0.285) + new * 0.285 = 0.8 * 0.715 + 1.2 * 0.285 = 0.914
         pm.calibrate_from_feedback("bambu_x1c", "PLA", 95.0, {"branch_radius": 1.2})
         second_val = pm.get_printer("bambu_x1c").calibrated_params["branch_radius"]
-        expected = 0.8 * 0.7 + 1.2 * 0.3
+        expected = 0.8 * 0.715 + 1.2 * 0.285
         assert second_val == pytest.approx(expected)
 
     def test_updated_timestamp_changes_on_calibrate(self, tmp_data_dir):
