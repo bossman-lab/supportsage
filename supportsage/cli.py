@@ -611,7 +611,7 @@ def _check_dependency(package: str) -> bool:
     return importlib.util.find_spec(package) is not None
 
 
-def _delegate_to(package: str, module: str, args: list[str]) -> int:
+def _delegate_to(module: str, args: list[str]) -> int:
     """Run a subprocess delegating to another CLI tool."""
     cmd = [sys.executable, "-m", module, *args]
     result = subprocess.run(cmd)
@@ -632,15 +632,18 @@ def _cmd_inspect(args) -> None:
         sys.exit(1)
 
     # Build printsight args
-    ps_args = [args.image, "--json"]
+    ps_args = [args.image]
 
-    # If annotate is set (either via flag, config, or explicitly on/off)
+    if args.json:
+        ps_args.append("--json")
+
+    # Annotate: explicit flag > config default
     if args.annotate:
         ps_args.append("--annotate")
     elif cfg_annotate:
         ps_args.append("--annotate")
 
-    sys.exit(_delegate_to("printsight", "printsight.cli", ps_args))
+    sys.exit(_delegate_to("printsight.cli", ps_args))
 
 
 def _cmd_filament(args) -> None:
@@ -660,7 +663,7 @@ def _cmd_filament(args) -> None:
         print("  supportsage filament compare 'A' 'B'")
         print("  supportsage filament alternatives PETG")
         print("  supportsage filament list brands")
-        return
+        sys.exit(2)
 
     # Map supportsage args → filamentdb args
     subcmd = args.filament_cmd
@@ -694,7 +697,7 @@ def _cmd_filament(args) -> None:
     elif subcmd == "list":
         fb_args.append(args.what)
 
-    sys.exit(_delegate_to("filamentdb", "filamentdb.cli", fb_args))
+    sys.exit(_delegate_to("filamentdb.cli", fb_args))
 
 
 if __name__ == "__main__":

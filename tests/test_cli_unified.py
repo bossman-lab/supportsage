@@ -30,7 +30,7 @@ class TestCheckDependency:
 class TestDelegateTo:
     def test_delegate_returns_int(self):
         """Delegation should return an exit code."""
-        result = _delegate_to("sys", "sys", ["--version"])
+        result = _delegate_to("sys", ["--version"])
         assert isinstance(result, int)
 
     def test_delegate_help_exits_zero(self):
@@ -39,7 +39,7 @@ class TestDelegateTo:
             mock_result = MagicMock()
             mock_result.returncode = 0
             mock_run.return_value = mock_result
-            rc = _delegate_to("filamentdb", "filamentdb.cli", ["--help"])
+            rc = _delegate_to("filamentdb.cli", ["--help"])
             assert rc == 0
             mock_run.assert_called_once_with(
                 [sys.executable, "-m", "filamentdb.cli", "--help"]
@@ -86,7 +86,7 @@ class TestCliParsing:
             assert exc.value.code == 0
 
     def test_inspect_with_image_and_flags(self):
-        """Parsing inspect with image and --annotate should not crash."""
+        """Parsing inspect with image and --annotate should delegate properly."""
         from supportsage.cli import main as cli_main
 
         # Mock check_dependency to return True, and delegate_to to not actually run
@@ -94,15 +94,30 @@ class TestCliParsing:
             patch("supportsage.cli._check_dependency", return_value=True),
             patch("supportsage.cli._delegate_to", return_value=0) as mock_delegate,
         ):
-            with patch.object(sys, "argv", ["supportsage", "inspect", "photo.jpg", "--annotate", "--json"]):
+            with patch.object(sys, "argv", ["supportsage", "inspect", "photo.jpg", "--annotate"]):
                 with pytest.raises(SystemExit) as exc:
                     cli_main()
                 assert exc.value.code == 0
-                # Verify it tried to call printsight
+                # Verify it called printsight with correct args (no --json unless asked)
                 mock_delegate.assert_called_once()
-                args = mock_delegate.call_args[0]
-                assert args[0] == "printsight"
-                assert args[1] == "printsight.cli"
+                args, kwargs = mock_delegate.call_args
+                assert args[0] == "printsight.cli"
+                assert args[1] == ["photo.jpg", "--annotate"]
+
+    def test_inspect_with_json(self):
+        """--json flag should be forwarded to printsight."""
+        from supportsage.cli import main as cli_main
+
+        with (
+            patch("supportsage.cli._check_dependency", return_value=True),
+            patch("supportsage.cli._delegate_to", return_value=0) as mock_delegate,
+        ):
+            with patch.object(sys, "argv", ["supportsage", "inspect", "photo.jpg", "--json"]):
+                with pytest.raises(SystemExit) as exc:
+                    cli_main()
+                assert exc.value.code == 0
+                args, kwargs = mock_delegate.call_args
+                assert args[1] == ["photo.jpg", "--json"]
 
     def test_filament_missing_dependency(self):
         """When filamentdb not installed, show error message."""

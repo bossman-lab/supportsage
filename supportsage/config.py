@@ -6,9 +6,13 @@ Reads ~/.supportsage/config.toml with fallbacks for all three projects
 from __future__ import annotations
 
 import os
-import tomllib
 from pathlib import Path
 from typing import Any
+
+try:
+    import tomllib
+except ImportError:
+    import tomli as tomllib  # type: ignore[no-redef]
 
 
 DEFAULT_CONFIG_PATH = Path.home() / ".supportsage" / "config.toml"
@@ -36,18 +40,21 @@ def load_config(config_path: str | Path | None = None) -> dict[str, Any]:
         Nested dict with sections for core, printsight, filamentdb.
         Missing keys are filled from DEFAULTS.
     """
-    path = Path(config_path) if config_path else DEFAULT_CONFIG_PATH
-
     # Start with a deep copy of defaults
     config = _deep_merge({}, DEFAULTS)
 
-    if path.exists():
+    raw_path = Path(config_path) if config_path else DEFAULT_CONFIG_PATH
+
+    # Expand ~ and env vars if the user passed a path with special characters
+    resolved = Path(expand_path(str(raw_path)))
+
+    if resolved.exists():
         try:
-            with open(path, "rb") as f:
+            with open(resolved, "rb") as f:
                 user_config = tomllib.load(f)
             config = _deep_merge(config, user_config)
         except (tomllib.TOMLDecodeError, OSError):
-            pass  # Silently fall back to defaults
+            pass  # Fall back to defaults on any read error
 
     return config
 
