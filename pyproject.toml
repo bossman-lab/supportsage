@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "supportsage"
-version = "0.6.3"
+version = "0.7.0"
 description = "AI-optimized support structures for 3D printing"
 readme = "README.md"
 license = "MIT"
