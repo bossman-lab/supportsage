@@ -19,6 +19,8 @@ git clone https://github.com/bossman-lab/supportsage
 cd supportsage && pip install -e .
 ```
 
+> **Using SupportSage?** A ⭐ or a one-word issue ("more" / "different") tells me what to build next. Two seconds, and it shapes every release.
+
 ---
 
 ## Features

@@ -104,7 +104,8 @@ Examples:
     )
 
     parser.add_argument(
-        "--version", action="version", version=f"%(prog)s {__version__}"
+        "--version", action="version",
+        version=f"%(prog)s {__version__}\n\n✨ Loving it? ⭐ github.com/bossman-lab/supportsage\n   One-word issue: \"more\" / \"different\" — shapes every release."
     )
 
     subparsers = parser.add_subparsers(dest="command", help="Available commands")
