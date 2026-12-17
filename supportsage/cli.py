@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from ._console import FILAMENTDB_INSTALL, PRINTSIGHT_INSTALL, force_utf8_stdio
 from .analyzer import full_analysis
 from .config import load_config
 from .optimizer import generate_support_strategy, generate_support_geometry
@@ -37,7 +38,7 @@ def _print_filament_info(filament_arg: str) -> None:
         from filamentdb.database import recommend
     except ImportError:
         print(
-            "  💡 FilamentDB not installed. Install with: pip install filamentdb\n"
+            f"  💡 FilamentDB not installed. Install with: {FILAMENTDB_INSTALL}\n"
         )
         return
 
@@ -86,6 +87,7 @@ def _print_filament_info(filament_arg: str) -> None:
 
 
 def main():
+    force_utf8_stdio()
     parser = argparse.ArgumentParser(
         prog="supportsage",
         description="AI-optimized support structures for 3D printing",
@@ -627,7 +629,7 @@ def _cmd_inspect(args) -> None:
     if not _check_dependency("printsight"):
         print(
             "❌ Printsight not installed.\n"
-            "   Install with: pip install supportsage[inspect]  or  pip install printsight",
+            f"   Install with: {PRINTSIGHT_INSTALL}",
             file=sys.stderr,
         )
         sys.exit(1)
@@ -652,7 +654,7 @@ def _cmd_filament(args) -> None:
     if not _check_dependency("filamentdb"):
         print(
             "❌ FilamentDB not installed.\n"
-            "   Install with: pip install supportsage[filament]  or  pip install filamentdb",
+            f"   Install with: {FILAMENTDB_INSTALL}",
             file=sys.stderr,
         )
         sys.exit(1)

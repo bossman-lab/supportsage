@@ -26,11 +26,23 @@ from http.server import HTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
 from typing import Optional
 
+from ._console import FILAMENTDB_INSTALL, PRINTSIGHT_INSTALL, force_utf8_stdio
+
 # ── Config ──
 DEFAULT_PORT = 5000
 HERE = Path(__file__).parent.resolve()
 STATIC_DIR = HERE / "gui_static"
 WEBDEMO_SRC = HERE / "webdemo" / "index.html"
+
+# Subprocess options that force UTF-8 on both ends. Without this, Windows
+# uses the cp1252 codepage for pipes, and the CLI's emoji output crashes.
+_UTF8_RUN = dict(
+    capture_output=True,
+    text=True,
+    encoding="utf-8",
+    errors="replace",
+    env={**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"},
+)
 
 
 # ── Lazy imports for optional dependencies ──
@@ -42,7 +54,7 @@ def _search_filament(query: str) -> list:
         results = search(query)
         return results if isinstance(results, list) else list(results)
     except ImportError:
-        return [{"error": "filamentdb not installed (pip install filamentdb)"}]
+        return [{"error": f"filamentdb not installed ({FILAMENTDB_INSTALL})"}]
     except Exception as e:
         return [{"error": f"filamentdb search error: {e}"}]
 
@@ -56,7 +68,7 @@ def _recommend_filament(brand: str = "", model: str = "",
                            material_type=material_type)
         return result if isinstance(result, dict) else {"result": result}
     except ImportError:
-        return {"error": "filamentdb not installed (pip install filamentdb)"}
+        return {"error": f"filamentdb not installed ({FILAMENTDB_INSTALL})"}
     except Exception as e:
         return {"error": f"filamentdb recommend error: {e}"}
 
@@ -68,7 +80,7 @@ def _inspect_print(image_path: str) -> dict:
         result = analyze(image_path)
         return result if isinstance(result, dict) else {"result": result}
     except ImportError:
-        return {"error": "printsight not installed (pip install printsight)"}
+        return {"error": f"printsight not installed ({PRINTSIGHT_INSTALL})"}
     except FileNotFoundError:
         return {"error": f"Image file not found: {image_path}"}
     except Exception as e:
@@ -135,7 +147,7 @@ class SupportSageHandler(SimpleHTTPRequestHandler):
         try:
             result = subprocess.run(
                 ["supportsage", "analyze", stl_path, "--json", "--angle", str(angle)],
-                capture_output=True, text=True, timeout=30,
+                **_UTF8_RUN, timeout=30,
             )
             if result.returncode != 0:
                 self._send_json({
@@ -154,7 +166,7 @@ class SupportSageHandler(SimpleHTTPRequestHandler):
             self._send_json(analysis)
         except FileNotFoundError:
             self._send_json({
-                "error": "SupportSage CLI not found. Install: pip install [wheel URL]",
+                "error": "SupportSage CLI not found. Install: pip install supportsage",
             }, 500)
         except json.JSONDecodeError as e:
             self._send_json({"error": f"Failed to parse output: {e}"}, 500)
@@ -188,7 +200,7 @@ class SupportSageHandler(SimpleHTTPRequestHandler):
                     "--angle", str(angle),
                     "--strategy", strategy,
                 ],
-                capture_output=True, text=True, timeout=60,
+                **_UTF8_RUN, timeout=60,
             )
 
             if result.returncode != 0:
@@ -287,17 +299,19 @@ def main():
     )
     args = parser.parse_args()
 
+    force_utf8_stdio()
+
     # Verify CLI is installed
     try:
         result = subprocess.run(
             ["supportsage", "--version"],
-            capture_output=True, text=True, timeout=5,
+            **_UTF8_RUN, timeout=5,
         )
-        cli_version = result.stdout.strip()
+        cli_version = (result.stdout or "").strip()
         print(f"  ✅ SupportSage CLI: {cli_version}")
     except (FileNotFoundError, subprocess.TimeoutExpired):
         print("  ⚠️  SupportSage CLI not found. Install:")
-        print("     pip install https://github.com/bossman-lab/supportsage/releases/download/v0.1.0/supportsage-0.1.0-py3-none-any.whl")
+        print("     pip install supportsage")
         print("  The viewer will work, but analysis & generation require the CLI.\n")
 
     # Check optional dependencies

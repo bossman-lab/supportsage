@@ -59,7 +59,12 @@ supportsage export model.stl -f json -o strategy.json
 
 ## Integration Suite 🔗
 
-SupportSage integrates with two companion tools for a complete 3D printing workflow:
+SupportSage integrates with two companion tools for a complete 3D printing workflow. They are not on PyPI yet, so install them from GitHub:
+
+```bash
+pip install git+https://github.com/bossman-lab/filamentdb
+pip install git+https://github.com/bossman-lab/printsight
+```
 
 ### FilamentDB — Smart Parameter Lookup
 
