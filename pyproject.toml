@@ -15,6 +15,9 @@ dependencies = [
     "numpy>=1.24",
 ]
 
+# NOTE: printsight and filamentdb are not on PyPI yet, so these extras fail to
+# resolve until they are published. Direct git URLs can't be used here because
+# PyPI rejects uploads whose dependencies are direct references.
 [project.optional-dependencies]
 inspect = ["printsight"]
 filament = ["filamentdb"]

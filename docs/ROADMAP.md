@@ -189,6 +189,10 @@ pip install supportsage[filament] # + filamentdb
 pip install supportsage[all]      # everything
 ```
 
+> The `inspect`, `filament` and `all` extras only resolve once printsight and
+> filamentdb are published to PyPI. Until then, install them from GitHub:
+> `pip install git+https://github.com/bossman-lab/filamentdb` (same for printsight).
+
 ### Shared Core
 
 Extract shared utilities into `supportsage-core`:

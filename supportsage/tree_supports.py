@@ -19,6 +19,7 @@ import trimesh
 from typing import List, Tuple, Optional
 
 from . import analyzer
+from ._console import FILAMENTDB_INSTALL, PRINTSIGHT_INSTALL
 
 
 # ─── Data Structures ───────────────────────────────────────────────
@@ -459,7 +460,7 @@ def _print_filament_info(filament_arg: str) -> None:
         from filamentdb.database import recommend
     except ImportError:
         print(
-            "  💡 FilamentDB not installed. Install with: pip install filamentdb\n"
+            f"  💡 FilamentDB not installed. Install with: {FILAMENTDB_INSTALL}\n"
         )
         return
 
@@ -515,7 +516,7 @@ def _print_inspection_report(image_path: str) -> None:
         from printsight.analyzer import analyze
     except ImportError:
         print(
-            "  🔍 PrintSight not installed. Install with: pip install printsight\n"
+            f"  🔍 PrintSight not installed. Install with: {PRINTSIGHT_INSTALL}\n"
         )
         return
 

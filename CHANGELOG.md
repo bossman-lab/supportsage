@@ -18,6 +18,11 @@ The ask: open a one-word issue ("more" / "different"). That's it. No form to fil
 - Community feedback loop — README nudge + `--version` CTA ([mamoru](https://github.com/mamoru)'s suggestion)
 - [List other features here]
 
+### Fixes
+
+- **GUI failed to start on Windows** — `supportsage-gui` crashed at startup (so `localhost:5000` was unreachable) because the CLI's emoji output couldn't be encoded/decoded with the Windows `cp1252` codepage. The CLI and GUI now force UTF-8 on stdout/stderr, and the GUI runs CLI subprocesses with UTF-8 I/O.
+- **Broken install hints** — `filamentdb` and `printsight` are not on PyPI, so `pip install filamentdb` failed. Messages and docs now point to `pip install git+https://github.com/bossman-lab/...`.
+
 ---
 
 ## v0.6.3
